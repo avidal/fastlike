@@ -465,17 +465,3 @@ func TestHttpCacheInsertUsesUpTheObligation(t *testing.T) {
 		t.Fatalf("found body = %q, want the inserted one", body)
 	}
 }
-
-func TestHttpCacheWriteWithoutObligationConsumesTheResponse(t *testing.T) {
-	inst := newHTTPCacheStoreTestInstance()
-	storeHTTPObject(t, inst, nil, httpFreshObject, "fresh")
-	hit := httpCacheTransactionLookup(t, inst, httpCacheTestRequest(inst, http.MethodGet, nil))
-
-	resp := httpCacheTestResponse(inst, http.StatusOK, nil)
-	if status := inst.xqd_http_cache_transaction_insert(hit, resp, 0, httpCacheTestOptions, httpCacheTestHandleOut); status != XqdErrInvalidHandle {
-		t.Fatalf("transaction_insert status = %d, want %d", status, XqdErrInvalidHandle)
-	}
-	if inst.responses.Get(int(resp)) != nil {
-		t.Fatal("the response handle is still open")
-	}
-}

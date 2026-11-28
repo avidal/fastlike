@@ -23,9 +23,9 @@ type storedResponse struct {
 	responseTime time.Time
 }
 
-// newStoredResponse keeps the header of resp, which the caller must own.
+// newStoredResponse copies the response head because the guest can still change its response after storing it.
 func newStoredResponse(resp *ResponseHandle, requestTime time.Time) *storedResponse {
-	header := resp.Header
+	header := resp.Header.Clone()
 	if header == nil {
 		header = http.Header{}
 	}

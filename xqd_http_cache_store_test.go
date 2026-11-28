@@ -153,9 +153,6 @@ func TestHttpCacheStreamBackServesStoredResponse(t *testing.T) {
 	respID := httpCacheTestResponse(inst, http.StatusMovedPermanently, http.Header{"Location": {"/elsewhere"}, "X-Backend": {"a", "b"}})
 	readback := storeThroughStreamBack(t, inst, cacheHandle, respID, "moved")
 
-	if inst.responses.Get(int(respID)) != nil {
-		t.Error("the inserted response handle is still open")
-	}
 	resp, body := foundResponse(t, inst, readback, 0)
 	if resp.StatusCode != http.StatusMovedPermanently || body != "moved" {
 		t.Errorf("got %d %q, want 301 %q", resp.StatusCode, body, "moved")
@@ -171,6 +168,48 @@ func TestHttpCacheStreamBackServesStoredResponse(t *testing.T) {
 	resp, body = foundResponse(t, inst, httpCachePlainLookup(t, inst, httpCacheTestRequest(inst, http.MethodGet, nil)), 1)
 	if resp.StatusCode != http.StatusMovedPermanently || body != "moved" || resp.Header.Get("Location") != "/elsewhere" {
 		t.Errorf("hit: got %d %q with Location %q", resp.StatusCode, body, resp.Header.Get("Location"))
+	}
+}
+
+// js-compute keeps editing a response after storing it, and that must not change the cached copy.
+func TestHttpCacheWritesLeaveTheResponseOpen(t *testing.T) {
+	writes := map[string]func(t *testing.T, inst *Instance, cacheHandle, respID int32){
+		"transaction_insert": func(t *testing.T, inst *Instance, cacheHandle, respID int32) {
+			closeBody(t, inst, transactionInsert(t, inst, cacheHandle, respID))
+		},
+		"transaction_insert_and_stream_back": func(t *testing.T, inst *Instance, cacheHandle, respID int32) {
+			storeThroughStreamBack(t, inst, cacheHandle, respID, "")
+		},
+		"transaction_update": func(t *testing.T, inst *Instance, cacheHandle, respID int32) {
+			if status := inst.xqd_http_cache_transaction_update(cacheHandle, respID, 0, httpCacheTestOptions); status != XqdStatusOK {
+				t.Fatalf("transaction_update status = %d", status)
+			}
+		},
+		"transaction_update_and_return_fresh": func(t *testing.T, inst *Instance, cacheHandle, respID int32) {
+			if status := inst.xqd_http_cache_transaction_update_and_return_fresh(cacheHandle, respID, 0, httpCacheTestOptions, httpCacheTestHandleOut); status != XqdStatusOK {
+				t.Fatalf("transaction_update_and_return_fresh status = %d", status)
+			}
+		},
+	}
+	for name, write := range writes {
+		t.Run(name, func(t *testing.T) {
+			inst := newHTTPCacheStoreTestInstance()
+			storeHTTPObject(t, inst, nil, httpStaleObject, "")
+			cacheHandle := httpCacheTransactionLookup(t, inst, httpCacheTestRequest(inst, http.MethodGet, nil))
+			respID := httpCacheTestResponse(inst, http.StatusOK, http.Header{"X-Backend": {"a"}})
+			write(t, inst, cacheHandle, respID)
+
+			resp := inst.responses.Get(int(respID))
+			if resp == nil {
+				t.Fatal("the write closed the response")
+			}
+			resp.Header["X-Backend"][0] = "changed"
+			resp.Header.Set("X-Cache", "MISS")
+			found, _ := foundResponse(t, inst, httpCachePlainLookup(t, inst, httpCacheTestRequest(inst, http.MethodGet, nil)), 0)
+			if found.Header.Get("X-Backend") != "a" || found.Header.Get("X-Cache") != "" {
+				t.Errorf("changes made after the write reached the stored head: %v", found.Header)
+			}
+		})
 	}
 }
 
@@ -751,14 +790,8 @@ func TestHttpCacheCallsRejectCoreCacheHandles(t *testing.T) {
 	}
 	coreHandle := int32(inst.memory.Uint32(httpCacheTestHandleOut))
 
-	respID := httpCacheTestResponse(inst, http.StatusOK, http.Header{})
-	if status := inst.xqd_http_cache_transaction_insert_and_stream_back(coreHandle, respID, 0, httpCacheTestOptions, httpCacheTestHandleOut, httpCacheTestSecondOut); status != XqdErrInvalidHandle {
-		t.Errorf("insert_and_stream_back status = %d, want %d", status, XqdErrInvalidHandle)
-	}
-	if inst.responses.Get(int(respID)) != nil {
-		t.Error("the response survived an insert that production would have taken it for")
-	}
 	statuses := map[string]int32{
+		"insert_and_stream_back":       inst.xqd_http_cache_transaction_insert_and_stream_back(coreHandle, httpCacheTestResponse(inst, http.StatusOK, http.Header{}), 0, httpCacheTestOptions, httpCacheTestHandleOut, httpCacheTestSecondOut),
 		"get_found_response":           inst.xqd_http_cache_get_found_response(coreHandle, 1, httpCacheTestHandleOut, httpCacheTestSecondOut),
 		"get_state":                    inst.xqd_http_cache_get_state(coreHandle, httpCacheTestSecondOut),
 		"prepare_response_for_storage": inst.xqd_http_cache_prepare_response_for_storage(coreHandle, httpCacheTestResponse(inst, http.StatusOK, http.Header{}), httpCacheTestActionOut, httpCacheTestSecondOut),

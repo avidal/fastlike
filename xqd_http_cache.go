@@ -259,12 +259,11 @@ func (i *Instance) xqd_http_cache_transaction_insert_and_stream_back(
 	return XqdStatusOK
 }
 
-// httpCacheWrite takes the response of an insert or update and returns the
-// write options that store it.
-// As in production, the response is consumed even if the write is refused.
+// httpCacheWrite returns the options for storing the response given to an insert or update.
+// The witx says that response is consumed, but production leaves it open and js-compute keeps using it.
 func (i *Instance) httpCacheWrite(cache_handle, resp_handle int32, options_mask uint32, options int32) (*CacheHandle, *CacheWriteOptions, int32) {
 	writeOpts := i.readHttpCacheWriteOptions(options_mask, options)
-	resp := i.responses.Take(int(resp_handle))
+	resp := i.responses.Get(int(resp_handle))
 	if resp == nil {
 		return nil, nil, XqdErrInvalidHandle
 	}
