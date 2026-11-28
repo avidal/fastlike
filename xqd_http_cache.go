@@ -76,12 +76,11 @@ func (i *Instance) xqd_http_cache_get_suggested_cache_key(
 	return XqdStatusOK
 }
 
-// logicalCacheKeySalt starts every default HTTP cache key in production.
+// logicalCacheKeySalt starts every default HTTP cache key.
 const logicalCacheKeySalt = "FastlikeCache"
 
-// logicalCacheKey is production's default HTTP cache key.
-// It hashes the Host header, or the URI host without its port when there is
-// none, lowercased, followed by the path and query.
+// logicalCacheKey is the default HTTP cache key, built like production's but with fastlike's own salt.
+// It hashes the Host header, or the URI host without its port when there is none, lowercased, followed by the path and query.
 func logicalCacheKey(r *http.Request) [32]byte {
 	host, ok := hostHeader(r)
 	if !ok {
