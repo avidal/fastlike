@@ -887,15 +887,14 @@ func (c *Cache) PurgeSurrogateKey(key string) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if keys, ok := c.surrogateIndex[key]; ok {
-		count := len(keys)
-		for _, k := range keys {
-			delete(c.objects, k)
+	keys := c.surrogateIndex[key]
+	delete(c.surrogateIndex, key)
+	for _, k := range keys {
+		for _, obj := range slices.Clone(c.objects[k]) {
+			c.removeObject(k, obj)
 		}
-		delete(c.surrogateIndex, key)
-		return count
 	}
-	return 0
+	return len(keys)
 }
 
 // SoftPurgeSurrogateKey performs a soft purge by marking entries as stale without removing them.
