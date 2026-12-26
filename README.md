@@ -20,7 +20,7 @@ Fastlike is a complete Go implementation of the Fastly Compute ABI that runs loc
 - Multiple Backend Support: Configure multiple named backends
 - Hot Reloading: Automatically reload WASM modules on file changes
 - Dictionaries & Config Stores: Support for key-value lookups
-- Caching: Full HTTP caching with surrogate keys
+- Caching: HTTP, core and simple cache, with surrogate keys
 - ACL & Rate Limiting: Access control and rate limiting support
 - Secure Secret Handling: Secure credential management
 - KV Store Support: Object storage with async operations

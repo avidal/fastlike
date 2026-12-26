@@ -119,6 +119,18 @@ fn main(mut req: Request) -> Result<Response, Error> {
 
         (&Method::GET, "/core-cache") => Ok(Response::from_body(core_cache_states()?)),
 
+        // The SDK panics when one of these is not set.
+        (&Method::GET, "/service-details") => {
+            use fastly::compute_runtime::*;
+            Ok(Response::from_body(format!(
+                "{} {} {} {} {} {} {} {} {}",
+                service_id(), service_version(), customer_id(), namespace_id(), hostname(),
+                pop(), region(), cache_generation(), is_staging()
+            )))
+        },
+
+        (&Method::GET, "/simple-cache") => Ok(Response::from_body(simple_cache_states()?)),
+
         // Fills the core cache with a backend body, and returns before the
         // backend is done sending it.
         (&Method::GET, "/cache-fill") => {
@@ -224,6 +236,38 @@ fn backend_timeouts() -> Result<String, Error> {
     out.push(describe("shield", &shield.encrypted_backend().map_err(status)?));
     let overridden = shield.with_first_byte_timeout(Duration::from_secs(5));
     out.push(describe("shield with a first-byte timeout", &overridden.encrypted_backend().map_err(status)?));
+
+    Ok(out.join("\n"))
+}
+
+// Reports what the simple cache API returns before and after inserts and purges.
+fn simple_cache_states() -> Result<String, Error> {
+    use fastly::cache::simple::{get, get_or_set, get_or_set_with, purge, purge_with_opts, CacheEntry, PurgeOptions};
+    use std::time::Duration;
+
+    let ttl = Duration::from_secs(60);
+    let read = |key: &'static str| get(key).map(|body| body.map(Body::into_string));
+    let mut out = vec![format!("missing: {:?}", read("key")?)];
+
+    let failed = get_or_set_with("key", || Err(Error::msg("no value")));
+    out.push(format!("failed set: {} then {:?}", failed.unwrap_err(), read("key")?));
+
+    out.push(format!("set: {}", get_or_set("key", "first", ttl)?.into_string()));
+    let kept = get_or_set_with("key", || panic!("the key is already set"))?;
+    out.push(format!("set again: {:?} then {:?}", kept.map(Body::into_string), read("key")?));
+
+    get_or_set("other", "untouched", ttl)?;
+    purge("key")?;
+    out.push(format!("purged: {:?}", read("key")?));
+    get_or_set("key", "second", ttl)?;
+    purge_with_opts("key", PurgeOptions::global_scope())?;
+    out.push(format!("purged globally: {:?}", read("key")?));
+    out.push(format!("other key: {:?}", read("other")?));
+
+    let entry = || Ok(CacheEntry { value: "short".into(), ttl: Duration::from_millis(20) });
+    get_or_set_with("short", entry)?;
+    std::thread::sleep(Duration::from_millis(40));
+    out.push(format!("expired: {:?}", read("short")?));
 
     Ok(out.join("\n"))
 }

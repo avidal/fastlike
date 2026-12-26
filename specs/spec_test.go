@@ -511,6 +511,35 @@ func TestFastlike(t *testing.T) {
 		}
 	})
 
+	t.Run("service-details", func(st *testing.T) {
+		st.Parallel()
+		inst := f.Instantiate(fastlike.WithDefaultBackend(failingBackendHandler(st)))
+		w := serveGet(inst, "/service-details", nil)
+		want := "0000000000000000000000 1 0000000000000000000000 0 localhost XXX Somewhere 0 false"
+		if w.Code != http.StatusOK || w.Body.String() != want {
+			st.Errorf("got %d %q, want 200 %q", w.Code, w.Body.String(), want)
+		}
+	})
+
+	t.Run("simple-cache", func(st *testing.T) {
+		st.Parallel()
+		inst := f.Instantiate(fastlike.WithDefaultBackend(failingBackendHandler(st)))
+		w := serveGet(inst, "/simple-cache", nil)
+		want := strings.Join([]string{
+			"missing: None",
+			"failed set: get_or_set closure error: no value then None",
+			"set: first",
+			`set again: Some("first") then Some("first")`,
+			"purged: None",
+			"purged globally: None",
+			`other key: Some("untouched")`,
+			"expired: None",
+		}, "\n")
+		if w.Code != http.StatusOK || w.Body.String() != want {
+			st.Errorf("got %d:\n%s\nwant 200:\n%s", w.Code, w.Body.String(), want)
+		}
+	})
+
 	t.Run("backend-timeouts", func(st *testing.T) {
 		st.Parallel()
 		// Unset dynamic timeouts get production's defaults, and shields are

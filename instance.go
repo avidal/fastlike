@@ -384,6 +384,21 @@ func (i *Instance) abandonUnfinishedBodies() {
 	}
 }
 
+// guestEnv has the variables that every Compute service gets, with placeholder values.
+// SDKs expect all of them, and the simple cache needs FASTLY_POP.
+var guestEnv = [][2]string{
+	{"FASTLY_CACHE_GENERATION", "0"},
+	{"FASTLY_CUSTOMER_ID", "0000000000000000000000"},
+	{"FASTLY_HOSTNAME", "localhost"},
+	{"FASTLY_IS_STAGING", "0"},
+	{"FASTLY_NAMESPACE_ID", "0"},
+	{"FASTLY_POP", "XXX"},
+	{"FASTLY_REGION", "Somewhere"},
+	{"FASTLY_SERVICE_ID", "0000000000000000000000"},
+	{"FASTLY_SERVICE_VERSION", "1"},
+	{"FASTLY_TRACE_ID", "00000000-0000-0000-0000-000000000000"},
+}
+
 // setup instantiates the guest for a new request and returns its entry point.
 // Failures are returned so that the request gets a 500, like in production.
 func (i *Instance) setup() (*wasmtime.Func, error) {
@@ -402,11 +417,12 @@ func (i *Instance) setup() (*wasmtime.Func, error) {
 	wasicfg.InheritStdout()               // Allow guest to write to stdout
 	wasicfg.InheritStderr()               // Allow guest to write to stderr
 	wasicfg.SetArgv([]string{"fastlike"}) // Set argv[0] to "fastlike"
-	// Set Fastly environment variables for local development/testing
-	wasicfg.SetEnv(
-		[]string{"FASTLY_TRACE_ID", "FASTLY_SERVICE_VERSION", "FASTLY_HOSTNAME"},
-		[]string{"00000000-0000-0000-0000-000000000000", "1", "localhost"},
-	)
+	var names, values []string
+	for _, variable := range guestEnv {
+		names = append(names, variable[0])
+		values = append(values, variable[1])
+	}
+	wasicfg.SetEnv(names, values)
 	i.store.SetWasi(wasicfg)
 
 	// Lets a cancelled request interrupt the guest.
