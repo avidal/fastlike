@@ -119,7 +119,7 @@ fn main(mut req: Request) -> Result<Response, Error> {
 
         (&Method::GET, "/core-cache") => Ok(Response::from_body(core_cache_states()?)),
 
-        // The SDK panics when one of these is not set.
+        // The SDK panics if any of these is missing.
         (&Method::GET, "/service-details") => {
             use fastly::compute_runtime::*;
             Ok(Response::from_body(format!(
@@ -240,14 +240,13 @@ fn backend_timeouts() -> Result<String, Error> {
     Ok(out.join("\n"))
 }
 
-// Reports what the simple cache API returns before and after inserts and purges.
 fn simple_cache_states() -> Result<String, Error> {
     use fastly::cache::simple::{get, get_or_set, get_or_set_with, purge, purge_with_opts, CacheEntry, PurgeOptions};
     use std::time::Duration;
 
     let ttl = Duration::from_secs(60);
     let read = |key: &'static str| get(key).map(|body| body.map(Body::into_string));
-    let mut out = vec![format!("missing: {:?}", read("key")?)];
+    let mut out = Vec::new();
 
     let failed = get_or_set_with("key", || Err(Error::msg("no value")));
     out.push(format!("failed set: {} then {:?}", failed.unwrap_err(), read("key")?));

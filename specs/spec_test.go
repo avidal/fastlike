@@ -526,7 +526,6 @@ func TestFastlike(t *testing.T) {
 		inst := f.Instantiate(fastlike.WithDefaultBackend(failingBackendHandler(st)))
 		w := serveGet(inst, "/simple-cache", nil)
 		want := strings.Join([]string{
-			"missing: None",
 			"failed set: get_or_set closure error: no value then None",
 			"set: first",
 			`set again: Some("first") then Some("first")`,

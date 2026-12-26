@@ -384,8 +384,8 @@ func (i *Instance) abandonUnfinishedBodies() {
 	}
 }
 
-// guestEnv has the variables that every Compute service gets, with placeholder values.
-// SDKs expect all of them, and the simple cache needs FASTLY_POP.
+// guestEnv has placeholders for the variables that every Compute service gets.
+// SDKs can crash without them.
 var guestEnv = [][2]string{
 	{"FASTLY_CACHE_GENERATION", "0"},
 	{"FASTLY_CUSTOMER_ID", "0000000000000000000000"},
