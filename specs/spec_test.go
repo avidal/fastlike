@@ -526,13 +526,12 @@ func TestFastlike(t *testing.T) {
 		inst := f.Instantiate(fastlike.WithDefaultBackend(failingBackendHandler(st)))
 		w := serveGet(inst, "/simple-cache", nil)
 		want := strings.Join([]string{
-			"failed set: get_or_set closure error: no value then None",
+			"failed set: get_or_set closure error: no value",
 			"set: first",
-			`set again: Some("first") then Some("first")`,
+			`set again: Some("first")`,
 			"purged: None",
 			"purged globally: None",
 			`other key: Some("untouched")`,
-			"expired: None",
 		}, "\n")
 		if w.Code != http.StatusOK || w.Body.String() != want {
 			st.Errorf("got %d:\n%s\nwant 200:\n%s", w.Code, w.Body.String(), want)

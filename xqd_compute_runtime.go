@@ -7,6 +7,11 @@ import (
 	"time"
 )
 
+const (
+	guestHostname       = "localhost"
+	guestServiceVersion = "1"
+)
+
 // sandboxID is a per-process unique identifier (32 lowercase hex digits).
 // Generated once on first access and reused for all requests.
 var (
@@ -92,7 +97,7 @@ func (i *Instance) xqd_compute_runtime_get_trace_id(trace_id_out int32, trace_id
 func (i *Instance) xqd_compute_runtime_get_service_version(version_out int32, version_max_len int32, nwritten_out int32) int32 {
 	i.abilog.Printf("compute_runtime_get_service_version")
 
-	version := "1"
+	version := guestServiceVersion
 
 	// Check buffer size
 	if int32(len(version)) > version_max_len {
@@ -117,7 +122,7 @@ func (i *Instance) xqd_compute_runtime_get_service_version(version_out int32, ve
 func (i *Instance) xqd_compute_runtime_get_hostname(hostname_out int32, hostname_max_len int32, nwritten_out int32) int32 {
 	i.abilog.Printf("compute_runtime_get_hostname")
 
-	hostname := "localhost"
+	hostname := guestHostname
 
 	// Check buffer size
 	if int32(len(hostname)) > hostname_max_len {

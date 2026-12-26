@@ -389,14 +389,14 @@ func (i *Instance) abandonUnfinishedBodies() {
 var guestEnv = [][2]string{
 	{"FASTLY_CACHE_GENERATION", "0"},
 	{"FASTLY_CUSTOMER_ID", "0000000000000000000000"},
-	{"FASTLY_HOSTNAME", "localhost"},
+	{"FASTLY_HOSTNAME", guestHostname},
 	{"FASTLY_IS_STAGING", "0"},
 	{"FASTLY_NAMESPACE_ID", "0"},
 	{"FASTLY_POP", "XXX"},
 	{"FASTLY_REGION", "Somewhere"},
 	{"FASTLY_SERVICE_ID", "0000000000000000000000"},
-	{"FASTLY_SERVICE_VERSION", "1"},
-	{"FASTLY_TRACE_ID", "00000000-0000-0000-0000-000000000000"},
+	{"FASTLY_SERVICE_VERSION", guestServiceVersion},
+	{"FASTLY_TRACE_ID", getSandboxID()},
 }
 
 // setup instantiates the guest for a new request and returns its entry point.

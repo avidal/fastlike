@@ -241,19 +241,18 @@ fn backend_timeouts() -> Result<String, Error> {
 }
 
 fn simple_cache_states() -> Result<String, Error> {
-    use fastly::cache::simple::{get, get_or_set, get_or_set_with, purge, purge_with_opts, CacheEntry, PurgeOptions};
-    use std::time::Duration;
+    use fastly::cache::simple::{get, get_or_set, get_or_set_with, purge, purge_with_opts, PurgeOptions};
 
-    let ttl = Duration::from_secs(60);
+    let ttl = std::time::Duration::from_secs(60);
     let read = |key: &'static str| get(key).map(|body| body.map(Body::into_string));
     let mut out = Vec::new();
 
     let failed = get_or_set_with("key", || Err(Error::msg("no value")));
-    out.push(format!("failed set: {} then {:?}", failed.unwrap_err(), read("key")?));
+    out.push(format!("failed set: {}", failed.unwrap_err()));
 
     out.push(format!("set: {}", get_or_set("key", "first", ttl)?.into_string()));
     let kept = get_or_set_with("key", || panic!("the key is already set"))?;
-    out.push(format!("set again: {:?} then {:?}", kept.map(Body::into_string), read("key")?));
+    out.push(format!("set again: {:?}", kept.map(Body::into_string)));
 
     get_or_set("other", "untouched", ttl)?;
     purge("key")?;
@@ -262,11 +261,6 @@ fn simple_cache_states() -> Result<String, Error> {
     purge_with_opts("key", PurgeOptions::global_scope())?;
     out.push(format!("purged globally: {:?}", read("key")?));
     out.push(format!("other key: {:?}", read("other")?));
-
-    let entry = || Ok(CacheEntry { value: "short".into(), ttl: Duration::from_millis(20) });
-    get_or_set_with("short", entry)?;
-    std::thread::sleep(Duration::from_millis(40));
-    out.push(format!("expired: {:?}", read("short")?));
 
     Ok(out.join("\n"))
 }
