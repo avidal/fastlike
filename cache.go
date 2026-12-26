@@ -269,10 +269,10 @@ type CacheReplace struct {
 // Cache is an in-memory cache with request collapsing support
 type Cache struct {
 	mu             sync.RWMutex
-	objects        map[string][]*CachedObject   // key -> variants (for vary support)
-	transactions   map[string]*CacheTransaction // key -> pending transaction
-	replaces       map[string][]*CacheReplace   // key -> pending replaces
-	surrogateIndex map[string][]string          // surrogate_key -> cache_keys
+	objects        map[string][]*CachedObject          // key -> variants (for vary support)
+	transactions   map[string]*CacheTransaction        // key -> pending transaction
+	replaces       map[string][]*CacheReplace          // key -> pending replaces
+	surrogateIndex map[string]map[*CachedObject]string // surrogate key -> tagged objects -> cache key
 }
 
 // NewCache creates a new cache instance
@@ -281,7 +281,7 @@ func NewCache() *Cache {
 		objects:        make(map[string][]*CachedObject),
 		transactions:   make(map[string]*CacheTransaction),
 		replaces:       make(map[string][]*CacheReplace),
-		surrogateIndex: make(map[string][]string),
+		surrogateIndex: make(map[string]map[*CachedObject]string),
 	}
 }
 
@@ -508,7 +508,7 @@ func (c *Cache) TransactionRefresh(tx *CacheTransaction) *CacheTransaction {
 
 // sameVariant tells whether a and b answer the same requests.
 func sameVariant(a, b *CachedObject) bool {
-	return a.VaryRule == b.VaryRule && bytes.Equal(a.VaryHeaders, b.VaryHeaders)
+	return strings.EqualFold(a.VaryRule, b.VaryRule) && bytes.Equal(a.VaryHeaders, b.VaryHeaders)
 }
 
 // Insert inserts an object into the cache
@@ -578,9 +578,11 @@ func (c *Cache) store(keyStr string, options *CacheWriteOptions) *CachedObject {
 
 	c.objects[keyStr] = append(c.objects[keyStr], obj)
 
-	// Index by surrogate keys
 	for _, skey := range options.SurrogateKeys {
-		c.surrogateIndex[skey] = append(c.surrogateIndex[skey], keyStr)
+		if c.surrogateIndex[skey] == nil {
+			c.surrogateIndex[skey] = make(map[*CachedObject]string)
+		}
+		c.surrogateIndex[skey][obj] = keyStr
 	}
 
 	return obj
@@ -868,52 +870,39 @@ func (c *Cache) removeObject(keyStr string, obj *CachedObject) {
 	}
 
 	for _, skey := range obj.SurrogateKeys {
-		keys := c.surrogateIndex[skey]
-		if at := slices.Index(keys, keyStr); at >= 0 {
-			keys = slices.Delete(keys, at, at+1)
-		}
-		if len(keys) == 0 {
+		delete(c.surrogateIndex[skey], obj)
+		if len(c.surrogateIndex[skey]) == 0 {
 			delete(c.surrogateIndex, skey)
-		} else {
-			c.surrogateIndex[skey] = keys
 		}
 	}
 }
 
-// PurgeSurrogateKey performs a hard purge of all cache entries tagged with the surrogate key.
-// Surrogate keys enable bulk cache invalidation by tagging related cache entries.
-// Returns the number of cache keys that were purged.
+// PurgeSurrogateKey removes the objects tagged with the surrogate key, and returns how many had it.
 func (c *Cache) PurgeSurrogateKey(key string) int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	keys := c.surrogateIndex[key]
-	delete(c.surrogateIndex, key)
-	for _, k := range keys {
-		for _, obj := range slices.Clone(c.objects[k]) {
-			c.removeObject(k, obj)
-		}
-	}
-	return len(keys)
+	return c.purge(key, c.removeObject)
 }
 
-// SoftPurgeSurrogateKey performs a soft purge by marking entries as stale without removing them.
-// Stale entries can still be served with stale-while-revalidate, allowing graceful revalidation.
-// Returns the number of cached objects that were marked stale.
+// SoftPurgeSurrogateKey marks the objects tagged with the surrogate key as stale, and returns how many had it.
+// They can still be served while they are revalidated.
 func (c *Cache) SoftPurgeSurrogateKey(key string) int {
+	return c.purge(key, func(_ string, obj *CachedObject) {
+		// Production keeps the earliest soft purge.
+		obj.softPurgedAt.CompareAndSwap(0, cacheInstant(time.Now()))
+	})
+}
+
+// purge calls drop for every object tagged with the surrogate key.
+// The older objects that they replaced are dropped too, or they could be served again.
+func (c *Cache) purge(key string, drop func(keyStr string, obj *CachedObject)) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	now := cacheInstant(time.Now())
-	count := 0
-	if keys, ok := c.surrogateIndex[key]; ok {
-		for _, k := range keys {
-			if variants, ok := c.objects[k]; ok {
-				for _, obj := range variants {
-					// Production keeps the earliest soft purge.
-					obj.softPurgedAt.CompareAndSwap(0, now)
-					count++
-				}
+	tagged := c.surrogateIndex[key]
+	count := len(tagged)
+	for obj, keyStr := range tagged {
+		for _, other := range slices.Clone(c.objects[keyStr]) {
+			if sameVariant(other, obj) && !other.InsertTime.After(obj.InsertTime) {
+				drop(keyStr, other)
 			}
 		}
 	}
